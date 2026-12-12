@@ -6,12 +6,23 @@ object Prefs {
     private fun prefs(context: Context) =
         context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    /** OCR languages: eng (ML Kit Latin), ben + ara (Tesseract), hin (ML Kit Devanagari). */
-    fun languages(context: Context): Set<String> =
-        prefs(context).getStringSet("ocr_languages", setOf("eng", "ben")) ?: setOf("eng")
+    /**
+     * Scanner OCR languages. v2 supports exactly two: English ("eng",
+     * ML Kit) and Bangla ("ben", Tesseract). Any older saved value
+     * (Arabic/Hindi from v1) is filtered out on read.
+     */
+    fun languages(context: Context): Set<String> {
+        val saved = prefs(context).getStringSet("ocr_languages", setOf("eng", "ben"))
+            ?: setOf("eng", "ben")
+        val filtered = saved.filter { it == "eng" || it == "ben" }.toSet()
+        return filtered.ifEmpty { setOf("eng", "ben") }
+    }
 
     fun setLanguages(context: Context, languages: Set<String>) {
-        prefs(context).edit().putStringSet("ocr_languages", languages).apply()
+        val filtered = languages.filter { it == "eng" || it == "ben" }.toSet()
+        prefs(context).edit()
+            .putStringSet("ocr_languages", filtered.ifEmpty { setOf("eng") })
+            .apply()
     }
 
     /** When on, text copied in other apps is saved when this app comes to the front. */

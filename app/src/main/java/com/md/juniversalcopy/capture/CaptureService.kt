@@ -122,14 +122,14 @@ class CaptureService : Service() {
             }
             OcrResultHolder.bitmap = captured
             OcrResultHolder.result = result
-            OcrResultHolder.source = "ocr"
+            OcrResultHolder.source = "scanner"
             notifyResultReady()
             startActivity(
                 Intent(this, ResultActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (e: Exception) {
-            Toast.makeText(this, "ক্যাপচার করা যায়নি: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Scanner চালু করা যায়নি: ${e.message}", Toast.LENGTH_LONG).show()
         } finally {
             isRunning = false
             stopEverything()
@@ -150,7 +150,7 @@ class CaptureService : Service() {
         )
         val notification = NotificationCompat.Builder(this, "copy_mode")
             .setSmallIcon(R.drawable.ic_copy_tile)
-            .setContentTitle("লেখা তৈরি ✅")
+            .setContentTitle("Scanner-এর লেখা তৈরি ✅")
             .setContentText("চাপ দিয়ে বেছে নাও আর কপি করো")
             .setContentIntent(pending)
             .setAutoCancel(true)
@@ -176,11 +176,11 @@ class CaptureService : Service() {
         val channelId = "copy_mode"
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(channelId, "Copy Mode", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(channelId, "Scanner", NotificationManager.IMPORTANCE_LOW)
         )
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_copy_tile)
-            .setContentTitle("Copy Mode চলছে")
+            .setContentTitle("Scanner চলছে")
             .setContentText("স্ক্রিন থেকে লেখা পড়া হচ্ছে…")
             .setOngoing(true)
             .build()

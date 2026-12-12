@@ -5,10 +5,11 @@ import android.graphics.Bitmap
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
-import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.md.juniversalcopy.data.Prefs
+import com.md.juniversalcopy.ui.BlockCleanup
+import com.md.juniversalcopy.ui.TextBlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -17,21 +18,22 @@ import java.net.URL
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-data class OcrBlock(val text: String, val lines: List<String>, val words: List<String>)
-
 data class OcrResult(
     val fullText: String,
-    val blocks: List<OcrBlock>,
+    /** Tappable text lines with bounds in bitmap pixels, reading order. */
+    val blocks: List<TextBlock>,
     /** Human-readable notes, e.g. a language pack that still needs downloading. */
     val notes: List<String> = emptyList()
 )
 
 /**
- * On-device OCR.
+ * On-device Scanner OCR, Bangla + English only.
  *
- * - English / Latin script and Hindi (Devanagari): Google ML Kit, bundled models, offline.
- * - Bengali and Arabic: ML Kit ships no model for these scripts, so Tesseract is used.
- *   Its language data (a few MB) is downloaded once on first use, then works offline.
+ * - English / Latin script: Google ML Kit, bundled model, offline.
+ *   Gives line bounding boxes directly.
+ * - Bangla: ML Kit has no Bengali model, so Tesseract is used. Its
+ *   language data (a few MB) downloads once on first use, then works
+ *   offline. Line boxes come from Tesseract's hOCR output.
  *
  * Screenshots are processed on the phone and never uploaded anywhere.
  */
@@ -41,75 +43,76 @@ object OcrEngine {
         withContext(Dispatchers.Default) {
             val languages = Prefs.languages(context)
             val notes = ArrayList<String>()
-            val blocks = ArrayList<OcrBlock>()
             val texts = ArrayList<String>()
+            var englishBlocks: List<TextBlock> = emptyList()
+            var banglaBlocks: List<TextBlock> = emptyList()
 
             if ("eng" in languages) {
                 runCatching {
                     val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                    val result = recognizer.processImage(bitmap)
-                    recognizer.close()
-                    result
+                    try {
+                        recognizer.processImage(bitmap)
+                    } finally {
+                        recognizer.close()
+                    }
                 }.onSuccess { result ->
                     texts += result.text
-                    result.textBlocks.forEach { block ->
-                        blocks += OcrBlock(
-                            text = block.text,
-                            lines = block.lines.map { it.text },
-                            words = block.lines.flatMap { line -> line.elements.map { it.text } }
-                        )
+                    englishBlocks = result.textBlocks.flatMap { block ->
+                        block.lines.mapNotNull { line ->
+                            val box = line.boundingBox ?: return@mapNotNull null
+                            TextBlock(line.text, box.left, box.top, box.right, box.bottom)
+                        }
                     }
                 }.onFailure { notes += "English OCR ব্যর্থ হয়েছে: ${it.message}" }
             }
 
-            if ("hin" in languages) {
-                runCatching {
-                    val recognizer = TextRecognition.getClient(
-                        DevanagariTextRecognizerOptions.Builder().build()
-                    )
-                    val result = recognizer.processImage(bitmap)
-                    recognizer.close()
-                    result.text
-                }.onSuccess { texts += it }
-                    .onFailure { notes += "Hindi OCR ব্যর্থ হয়েছে: ${it.message}" }
-            }
-
-            val tessLanguages = listOf("ben", "ara").filter { it in languages }
-            if (tessLanguages.isNotEmpty()) {
-                val missing = tessLanguages.filter { !languageDataReady(context, it) }
-                if (missing.isNotEmpty()) {
-                    notes += "ভাষার ফাইল নামানো হচ্ছে (${missing.joinToString(", ")}) — প্রথমবার ইন্টারনেট লাগবে।"
-                    missing.forEach { lang ->
-                        runCatching { downloadLanguageData(context, lang) }
-                            .onFailure { notes += "$lang ভাষার ফাইল নামানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করো।" }
-                    }
-                }
-                val ready = tessLanguages.filter { languageDataReady(context, it) }
-                if (ready.isNotEmpty()) {
-                    runCatching { recognizeWithTesseract(context, bitmap, ready.joinToString("+")) }
-                        .onSuccess { text ->
-                            texts += text
-                            TextCleaner.clean(text)
-                                .split(Regex("\n\\s*\n"))
-                                .filter { it.isNotBlank() }
-                                .forEach { paragraph ->
-                                    blocks += OcrBlock(
-                                        text = paragraph,
-                                        lines = paragraph.lines(),
-                                        words = paragraph.split(Regex("\\s+")).filter { it.isNotBlank() }
-                                    )
-                                }
+            if ("ben" in languages) {
+                if (!languageDataReady(context, "ben")) {
+                    notes += "বাংলা ভাষার ফাইল নামানো হচ্ছে — প্রথমবার ইন্টারনেট লাগবে, তারপর অফলাইনে চলবে।"
+                    runCatching { downloadLanguageData(context, "ben") }
+                        .onFailure {
+                            notes += "বাংলা ভাষার ফাইল নামানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করো।"
                         }
-                        .onFailure { notes += "বাংলা/আরবি OCR ব্যর্থ হয়েছে: ${it.message}" }
+                }
+                if (languageDataReady(context, "ben")) {
+                    runCatching { recognizeBangla(context, bitmap) }
+                        .onSuccess { (text, blocks) ->
+                            texts += text
+                            banglaBlocks = blocks
+                        }
+                        .onFailure { notes += "বাংলা OCR ব্যর্থ হয়েছে: ${it.message}" }
                 }
             }
 
             OcrResult(
                 fullText = TextCleaner.merge(texts),
-                blocks = blocks.filter { it.text.isNotBlank() },
+                blocks = mergeBlocks(englishBlocks, banglaBlocks),
                 notes = notes
             )
         }
+
+    /**
+     * Merges the two engines' lines. Where an English-engine line and a
+     * Bangla-engine line cover the same pixels, the one that actually
+     * contains Bangla script wins (ML Kit Latin produces gibberish on
+     * Bangla text); identical lines are de-duplicated by BlockCleanup.
+     */
+    private fun mergeBlocks(
+        english: List<TextBlock>,
+        bangla: List<TextBlock>
+    ): List<TextBlock> {
+        if (bangla.isEmpty()) return BlockCleanup.clean(english)
+        if (english.isEmpty()) return BlockCleanup.clean(bangla)
+        val keptEnglish = english.filter { eng ->
+            bangla.none { ben ->
+                ben.overlapRatio(eng) > 0.45f && containsBangla(ben.text)
+            }
+        }
+        return BlockCleanup.clean(keptEnglish + bangla)
+    }
+
+    private fun containsBangla(text: String): Boolean =
+        text.any { it in '\u0980'..'\u09FF' }
 
     private suspend fun TextRecognizer.processImage(bitmap: Bitmap) =
         suspendCancellableCoroutine { cont ->
@@ -137,16 +140,20 @@ object OcrEngine {
         temp.renameTo(target)
     }
 
-    private fun recognizeWithTesseract(context: Context, bitmap: Bitmap, languages: String): String {
+    /** Returns full text plus line blocks with bounding boxes. */
+    private fun recognizeBangla(context: Context, bitmap: Bitmap): Pair<String, List<TextBlock>> {
         val tess = TessBaseAPI()
         try {
             val dataPath = context.filesDir.absolutePath
-            check(tess.init(dataPath, languages)) { "Tesseract init failed for $languages" }
+            check(tess.init(dataPath, "ben")) { "Tesseract init failed for ben" }
             // Tesseract works best on a plain ARGB bitmap.
             val argb = if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap
                        else bitmap.copy(Bitmap.Config.ARGB_8888, false)
             tess.setImage(argb)
-            return tess.getUTF8Text() ?: ""
+            val text = tess.getUTF8Text() ?: ""
+            val blocks = runCatching { HocrParser.parseLines(tess.getHOCRText(0) ?: "") }
+                .getOrDefault(emptyList())
+            return text to blocks
         } finally {
             runCatching { tess.recycle() }
         }

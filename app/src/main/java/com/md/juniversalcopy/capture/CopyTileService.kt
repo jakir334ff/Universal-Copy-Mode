@@ -5,28 +5,34 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.md.juniversalcopy.access.CopyAccessibilityService
 
 /**
- * Quick Settings "Copy Mode" tile.
- * Tapping it asks for screen-capture consent, captures the screen the user
- * was looking at, runs OCR on the phone and opens the text-selection screen.
+ * Quick Settings "Copy Mode" tile — the main way in, like the original
+ * Universal Copy. Tap it while looking at any app and tappable boxes
+ * appear over that app's text; tap again (or ✕ / Back) to close.
+ * If the accessibility service is not on yet, the tap opens the app's
+ * setup screen instead.
  */
 class CopyTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        updateTile(active = CaptureService.isRunning)
+        updateTile()
     }
 
     override fun onClick() {
         super.onClick()
-        if (CaptureService.isRunning) {
-            // Second tap while a capture is in progress: stop it.
-            stopService(Intent(this, CaptureService::class.java))
-            updateTile(active = false)
+        val service = CopyAccessibilityService.instance
+        if (service != null && service.isOverlayShowing) {
+            service.hideOverlay()
+            updateTile()
             return
         }
-        val intent = Intent(this, CaptureActivity::class.java)
+        // Launching the invisible ActivateActivity collapses this panel;
+        // it then shows the overlay over the app underneath (or opens
+        // setup when the service is not enabled yet).
+        val intent = Intent(this, ActivateActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val launch = Runnable {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -43,11 +49,17 @@ class CopyTileService : TileService() {
         if (isLocked) unlockAndRun(launch) else launch.run()
     }
 
-    private fun updateTile(active: Boolean) {
+    private fun updateTile() {
         val tile = qsTile ?: return
-        tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        val showing = CopyAccessibilityService.instance?.isOverlayShowing == true
+        val ready = CopyAccessibilityService.isEnabled(this)
+        tile.state = if (showing) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (active) "চলছে…" else "স্ক্রিন থেকে লেখা কপি করো"
+            tile.subtitle = when {
+                showing -> "চলছে — বন্ধ করতে চাপ দাও"
+                ready -> "স্ক্রিনের লেখা বেছে কপি করো"
+                else -> "প্রথমে সেটআপ করো"
+            }
         }
         tile.updateTile()
     }

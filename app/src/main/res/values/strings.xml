@@ -2,5 +2,7 @@
 <resources>
     <string name="app_name">JUNIVERSALCOPY</string>
     <string name="tile_label">Copy Mode</string>
-    <string name="result_title">লেখা বেছে নাও</string>
+    <string name="result_title">Scanner — লেখা বেছে নাও</string>
+    <string name="accessibility_label">JUNIVERSALCOPY Copy Mode</string>
+    <string name="accessibility_description">Copy Mode চালু করলেই শুধু স্ক্রিনে দেখা লেখাগুলো পড়ে বাক্স আঁকে, যাতে চাপ দিয়ে বেছে কপি করা যায়। পেছনে কখনো কিছু দেখে না, কোনো লেখা বাইরে পাঠানো হয় না। (Reads the text visible on screen only when you turn on Copy Mode, so you can tap to select and copy it. Nothing is collected in the background or sent anywhere.)</string>
 </resources>

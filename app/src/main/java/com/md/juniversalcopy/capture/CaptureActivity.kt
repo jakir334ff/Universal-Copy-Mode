@@ -12,8 +12,8 @@ import androidx.core.content.ContextCompat
 
 /**
  * Invisible activity that only asks Android for screen-capture consent
- * (MediaProjection), then hands the grant to [CaptureService].
- * Nothing is ever captured without this explicit consent.
+ * (MediaProjection) for Scanner mode, then hands the grant to
+ * [CaptureService]. Nothing is ever captured without this consent.
  */
 class CaptureActivity : ComponentActivity() {
 
@@ -34,7 +34,7 @@ class CaptureActivity : ComponentActivity() {
             ContextCompat.startForegroundService(this, serviceIntent)
             moveTaskToBack(true)
         } else {
-            Toast.makeText(this, "স্ক্রিন ক্যাপচারের অনুমতি দেওয়া হয়নি", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Scanner-এর অনুমতি দেওয়া হয়নি", Toast.LENGTH_LONG).show()
         }
         finish()
     }
