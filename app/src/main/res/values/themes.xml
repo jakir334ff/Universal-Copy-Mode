@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.JUniversalCopy" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#1F6FEB</item>
+        <item name="android:statusBarColor">#0F1115</item>
+        <item name="android:navigationBarColor">#161B22</item>
+        <item name="android:windowBackground">#0F1115</item>
+    </style>
+</resources>

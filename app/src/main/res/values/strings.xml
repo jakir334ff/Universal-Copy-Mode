@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JUNIVERSALCOPY</string>
+    <string name="tile_label">Copy Mode</string>
+    <string name="result_title">লেখা বেছে নাও</string>
+</resources>
