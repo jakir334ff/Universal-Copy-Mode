@@ -146,7 +146,7 @@ object OcrEngine {
             val argb = if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap
                        else bitmap.copy(Bitmap.Config.ARGB_8888, false)
             tess.setImage(argb)
-            return tess.utf8Text ?: ""
+            return tess.getUTF8Text() ?: ""
         } finally {
             runCatching { tess.recycle() }
         }
