@@ -24,13 +24,13 @@ android {
         // This is NOT a Play Store release key. Replace with a private
         // keystore (kept outside git) before publishing anywhere.
         create("testRelease") {
-            val debugKeystore = file("${System.getProperty("user.home")}/.android/debug.keystore")
-            if (debugKeystore.exists()) {
-                storeFile = debugKeystore
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
-            }
+            // Set unconditionally: on a fresh CI runner the debug keystore
+            // is created by the workflow (or by assembleDebug) before the
+            // release packaging task runs, but not yet at configuration time.
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
